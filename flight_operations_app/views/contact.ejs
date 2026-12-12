@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+
+<%- include('partials/head', {title: 'Contact' }) %>
+<body>
+	<div class="container">
+	<%- include('partials/header') %>
+	
+	<section class="card">
+	<h2>Contact Flight Operations</h2>
+	<p style="margin-bottom: 1rem; color: #475569;">
+		Reach out to Flight Dispatch or Maintenance Control for aircraft scheduling and fleet inquiries.
+	</p>
+	
+	<form id="contact-form">
+		<div class="form-grid">
+			<div>
+				<label for= "name">Your Name</label>
+				<input type= "text" id= "name" name= "name" placeholder="Jane Doe" required />
+			</div>
+			<div>
+				<label for= "email">Email Address</label>
+				<input type= "email" id= "email" name= "email" placeholder="jane@example.com" required />
+			</div>
+			<div>
+				<label for= "subject">Subject</label>
+				<input type="text" id="subject" name="subject" placeholder="Maintenance / Dispatch Inquiry" required />
+			</div>
+		</div>
+		<div style="margin-bottom: 1.25rem;">
+			<label for="message">Message</label>
+			<textarea id="message" name="message" rows="4" style="width: 100%; padding: 0.55rem 0.75rem; border: 1px solid #cbd5e1; border-radius: 6px; font-family: inherit; font-size: 0.95rem;" required></textarea>
+		</div>
+		<button type="submit">Send Message</button>
+	</form>
+	<div id="form-message"></div>
+	</section>
+	
+	<%- include('partials/footer') %>
+	</div>
+	
+<script>
+		document.getElementById('contact-form').addEventListener('submit', async (e) => {
+			e.preventDefault();
+			const msgEl = document.getElementById('form-message');
+			msgEl.style.color = '#334155';
+			msgEl.textContent = 'Sending inquiry...';
+
+			const payload = {
+				name: document.getElementById('name').value.trim(),
+				email: document.getElementById('email').value.trim(),
+				subject: document.getElementById('subject').value.trim(),
+				message: document.getElementById('message').value.trim()
+			};
+
+			try {
+				const res = await fetch('/api/v1/contact', {
+					method: 'POST',
+					headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify(payload)
+				});
+				const result = await res.json();
+
+				if (res.ok && result.success) {
+					msgEl.style.color = '#15803d';
+					msgEl.textContent = result.message || 'Inquiry recorded for Flight Dispatch.';
+					e.target.reset();
+				} else {
+					msgEl.style.color = '#b91c1c';
+					msgEl.textContent = result.error
+						|| (result.errors ? result.errors.map(err => err.msg).join(' | ') : 'Could not submit inquiry.');
+				}
+			} catch (err) {
+				msgEl.style.color = '#b91c1c';
+				msgEl.textContent = 'Could not reach the server.';
+			}
+		});
+	</script>
+</body>
+</html>

@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<%- include('partials/head', { title: 'Fleet Dashboard' }) %>
+<body>
+  <div class="container">
+    <%- include('partials/header') %>
+
+    <section class="summary-grid" id="summary-grid">
+      <div class="card"><div class="stat-label">Total Fleet Hours</div><div class="stat-value" id="stat-hours"><%= summary.total_fleet_hours %> hrs</div></div>
+      <div class="card"><div class="stat-label">Airworthy Fleet</div><div class="stat-value" id="stat-airworthy"><%= summary.airworthy_percentage %></div></div>
+      <div class="card"><div class="stat-label">Avg Fuel Burn</div><div class="stat-value" id="stat-burn"><%= summary.avg_fuel_burn_gph %> GPH</div></div>
+      <div class="card"><div class="stat-label">Aircraft Count</div><div class="stat-value" id="stat-count"><%= count %></div></div>
+    </section>
+
+    <section class="card" id="log-flight-section">
+      <h3>Log New Flight Operation</h3>
+      <form id="flight-form">
+        <div class="form-grid">
+          <div>
+            <label for="tail_number">Aircraft Tail Number</label>
+            <select id="tail_number" name="tail_number" required>
+              <option value="">Select aircraft...</option>
+              <% fleet.forEach(ac => { %>
+                <option value="<%= ac.registration_tail_number %>">
+                  <%= ac.registration_tail_number %> &mdash; <%= ac.aircraft_model %> (<%= ac.aircraft_category %>)
+                </option>
+              <% }) %>
+            </select>
+          </div>
+          <div>
+            <label for="departure_icao">Departure ICAO (4 letters)</label>
+            <input type="text" id="departure_icao" name="departure_icao" placeholder="EIDW" maxlength="4" required />
+          </div>
+          <div>
+            <label for="departure_iata">Departure IATA (3 letters, opt.)</label>
+            <input type="text" id="departure_iata" name="departure_iata" placeholder="DUB" maxlength="3"/>
+          </div>
+          <div>
+            <label for="arrival_icao">Arrival ICAO (4 letters)</label>
+            <input type="text" id="arrival_icao" name="arrival_icao" placeholder="EGLL" maxlength="4" required />
+          </div>
+          <div>
+            <label for="arrival_iata">Arrival IATA (3 letters, opt.)</label>
+            <input type="text" id="arrival_iata" name="arrival_iata" placeholder="LHR" maxlength="3" />
+          </div>
+          <div>
+            <label for="duration_hours">Duration (Hours)</label>
+            <input type="number" id="duration_hours" name="duration_hours" step="0.1" min="0.1" placeholder="1.5" required />
+          </div>
+          <div>
+            <label for="fuel_burned">Fuel Burned (Gallons)</label>
+            <input type="number" id="fuel_burned" name="fuel_burned" step="0.1" min="0.1" placeholder="95.0" required />
+          </div>
+          <div>
+            <label for="flight_date">Flight Date</label>
+            <input type="date" id="flight_date" name="flight_date" required />
+          </div>
+        </div>
+        <button type="submit">Submit Flight Log</button>
+      </form>
+      <div id="form-message"></div>
+    </section>
+
+    <section class="charts-grid">
+      <div class="card">
+        <h3>Flight Hours by Tail Number</h3>
+        <canvas id="hoursChart"></canvas>
+      </div>
+      <div class="card">
+        <h3>Maintenance Status Breakdown</h3>
+        <canvas id="statusChart"></canvas>
+      </div>
+      <div class="card">
+        <h3>Fuel Burn Rate (GPH) by Aircraft</h3>
+        <canvas id="burnChart"></canvas>
+      </div>
+    </section>
+
+    <section class="card" id="fleet-section">
+      <div class="section-header">
+        <h2>Aircraft Fleet Inventory</h2>
+        <div class="filter-group" id="category-filters">
+          <button type="button" class="filter-btn active" data-category="All">All</button>
+          <button type="button" class="filter-btn" data-category="Single-Piston">Single-Piston</button>
+          <button type="button" class="filter-btn" data-category="Twin-Piston">Twin-Piston</button>
+          <button type="button" class="filter-btn" data-category="Turboprop">Turboprop</button>
+          <button type="button" class="filter-btn" data-category="Jet">Jet</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table id="fleet-table">
+          <thead>
+            <tr>
+              <th>Tail Number</th>
+              <th>Aircraft Model</th>
+              <th>Aircraft Category</th>
+              <th>Flight Hours</th>
+              <th>Fuel Burn (GPH)</th>
+              <th>Maintenance Status</th>
+              <th>Last Inspection</th>
+            </tr>
+          </thead>
+          <tbody>
+            <% fleet.forEach(ac => { %>
+              <% const statusSlug = String(ac.maintenance_status || '').toLowerCase().replace(/\s+/g, '-'); %>
+              <tr>
+                <td><strong><%= ac.registration_tail_number %></strong></td>
+                <td><%= ac.aircraft_model %></td>
+                <td><span class="badge"><%= ac.aircraft_category %></span></td>
+                <td><%= Number(ac.flight_hours_logged).toFixed(1) %></td>
+                <td><%= Number(ac.fuel_burn_rate_gph).toFixed(1) %></td>
+                <td><span class="status-<%= statusSlug %>"><%= ac.maintenance_status %></span></td>
+                <td><%= new Date(ac.last_inspection_date).toLocaleDateString() %></td>
+              </tr>
+            <% }) %>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card" id="flights-section">
+      <h2>Recent Flight Logs</h2>
+      <div class="table-wrap">
+        <table id="flights-table">
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Tail</th>
+              <th>Departure (ICAO / IATA)</th>
+              <th>Arrival (ICAO / IATA)</th>
+              <th>Duration (hrs)</th>
+              <th>Fuel (gal)</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <%- include('partials/footer') %>
+  </div>
+
+  <script>
+    let activeCategory = 'All';
+    let hoursChartInstance = null;
+    let statusChartInstance = null;
+    let burnChartInstance = null;
+
+    document.getElementById('flight_date').value = new Date().toISOString().split('T')[0];
+
+    function formatAirport(icao, iata) {
+      return iata ? `${icao} (${iata})` : icao;
+    }
+
+    function toStatusClass(status) {
+      return `status-${String(status || '').toLowerCase().replace(/\s+/g, '-')}`;
+    }
+
+    function renderCharts(fleet) {
+      const labels = fleet.map(ac => ac.registration_tail_number);
+      const hoursData = fleet.map(ac => Number(ac.flight_hours_logged));
+      const burnData = fleet.map(ac => Number(ac.fuel_burn_rate_gph));
+
+      const statusCounts = { Airworthy: 0, 'Inspection Due': 0, AOG: 0 };
+      fleet.forEach(ac => {
+        if (statusCounts[ac.maintenance_status] !== undefined) {
+          statusCounts[ac.maintenance_status] += 1;
+        }
+      });
+
+      if (hoursChartInstance) hoursChartInstance.destroy();
+      if (statusChartInstance) statusChartInstance.destroy();
+      if (burnChartInstance) burnChartInstance.destroy();
+
+      hoursChartInstance = new Chart(document.getElementById('hoursChart'), {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [{
+            label: 'Total Hours',
+            data: hoursData,
+            backgroundColor: '#1d63b8'
+          }]
+        },
+        options: { responsive: true, plugins: { legend: { display: false } } }
+      });
+
+      statusChartInstance = new Chart(document.getElementById('statusChart'), {
+        type: 'doughnut',
+        data: {
+          labels: Object.keys(statusCounts),
+          datasets: [{
+            data: Object.values(statusCounts),
+            backgroundColor: ['#16a34a', '#d97706', '#dc2626']
+          }]
+        },
+        options: { responsive: true }
+      });
+
+      burnChartInstance = new Chart(document.getElementById('burnChart'), {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [{
+            label: 'Gallons Per Hour (GPH)',
+            data: burnData,
+            backgroundColor: '#0f766e'
+          }]
+        },
+        options: { responsive: true, plugins: { legend: { display: false } } }
+      });
+    }
+
+    async function populateAircraftDropdown() {
+      const res = await fetch('/api/v1/fleet');
+      const result = await res.json();
+      if (!result.success) return;
+
+      const select = document.getElementById('tail_number');
+      const currentVal = select.value;
+      select.innerHTML = '<option value="">Select aircraft...</option>';
+      result.data.forEach(ac => {
+        const opt = document.createElement('option');
+        opt.value = ac.registration_tail_number;
+        opt.textContent = `${ac.registration_tail_number} — ${ac.aircraft_model} (${ac.aircraft_category})`;
+        select.appendChild(opt);
+      });
+      if (currentVal) select.value = currentVal;
+    }
+
+    async function loadFleet() {
+      const query = activeCategory !== 'All' ? `?category=${encodeURIComponent(activeCategory)}` : '';
+      const res = await fetch(`/api/v1/fleet${query}`);
+      const result = await res.json();
+      if (!result.success) return;
+
+      document.getElementById('stat-hours').textContent = `${result.summary.total_fleet_hours} hrs`;
+      document.getElementById('stat-airworthy').textContent = result.summary.airworthy_percentage;
+      document.getElementById('stat-burn').textContent = `${result.summary.avg_fuel_burn_gph} GPH`;
+      document.getElementById('stat-count').textContent = result.count;
+
+      const tbody = document.querySelector('#fleet-table tbody');
+      tbody.innerHTML = '';
+      result.data.forEach(ac => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+	<td><strong>${ac.registration_tail_number}</strong></td>
+	  <td>${ac.aircraft_model}</td>
+	  <td><span class="badge">${ac.aircraft_category}</span></td>
+	  <td>${Number(ac.flight_hours_logged).toFixed(1)}</td>
+	  <td>${Number(ac.fuel_burn_rate_gph).toFixed(1)}</td>
+	  <td>
+		<select class="status-select ${toStatusClass(ac.maintenance_status)}" data-tail="${ac.registration_tail_number}" aria-label="Maintenance status for ${ac.registration_tail_number}">
+		  <option value="Airworthy" ${ac.maintenance_status === 'Airworthy' ? 'selected' : ''}>Airworthy</option>
+		  <option value="Inspection Due" ${ac.maintenance_status === 'Inspection Due' ? 'selected' : ''}>Inspection Due</option>
+		  <option value="AOG" ${ac.maintenance_status === 'AOG' ? 'selected' : ''}>AOG</option>
+		</select>
+	  </td>
+	  <td>${new Date(ac.last_inspection_date).toLocaleDateString('en-IE', {
+		day: '2-digit',
+		month: '2-digit',
+		year: 'numeric'
+	  })}</td>
+	`;
+        tbody.appendChild(tr);
+      });
+
+      renderCharts(result.data);
+    }
+
+    async function loadFlights() {
+      const res = await fetch('/api/v1/flights');
+      const result = await res.json();
+      if (!result.success) return;
+
+      const tbody = document.querySelector('#flights-table tbody');
+      tbody.innerHTML = '';
+
+      result.data.forEach(fl => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td>${new Date(fl.flight_date).toLocaleDateString('en-IE', { 
+		  day: '2-digit', 
+		  month: '2-digit', 
+		  year: 'numeric'
+		  })}</td>
+          <td><strong>${fl.tail_number}</strong></td>
+          <td>${formatAirport(fl.departure_icao, fl.departure_iata)}</td>
+          <td>${formatAirport(fl.arrival_icao, fl.arrival_iata)}</td>
+          <td>${Number(fl.duration_hours).toFixed(1)}</td>
+          <td>${Number(fl.fuel_burned).toFixed(1)}</td>
+          <td><button type="button" class="btn-delete" data-id="${fl._id}">Delete</button></td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+	
+	document.querySelector('#flights-table tbody').addEventListener('click', async (e) => {
+	  const btn = e.target.closest('.btn-delete');
+	  if (!btn) return;
+
+	  const id = btn.dataset.id;
+	  if (!id) return;
+
+	  try {
+		const res = await fetch(`/api/v1/flights/${encodeURIComponent(id)}`, {
+		  method: 'DELETE'
+		});
+		const result = await res.json();
+
+		if (res.ok && result.success) {
+		  await Promise.all([loadFleet(), loadFlights(), populateAircraftDropdown()]);
+		}
+	  } catch (err) {
+		console.error('Failed to delete flight record:', err);
+	  }
+	});
+
+	 document.querySelector('#fleet-table tbody').addEventListener('change', async (e) => {
+	  const select = e.target.closest('.status-select');
+	  if (!select) return;
+
+	  const tail = select.dataset.tail;
+	  const maintenance_status = select.value;
+
+	  const res = await fetch(`/api/v1/fleet/${encodeURIComponent(tail)}/status`, {
+		method: 'PATCH',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({ maintenance_status })
+	  });
+	  const result = await res.json();
+
+	  if (res.ok && result.success) {
+		await loadFleet();
+	  }
+	});
+    document.querySelectorAll('#category-filters .filter-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        document.querySelectorAll('#category-filters .filter-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        activeCategory = btn.dataset.category;
+        await loadFleet();
+      });
+    });
+
+    document.getElementById('flight-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const msgEl = document.getElementById('form-message');
+      msgEl.style.color = '#334155';
+      msgEl.textContent = 'Saving flight record...';
+
+      const payload = {
+        tail_number: document.getElementById('tail_number').value.trim().toUpperCase(),
+        departure_icao: document.getElementById('departure_icao').value.trim().toUpperCase(),
+        departure_iata: document.getElementById('departure_iata').value.trim().toUpperCase(),
+        arrival_icao: document.getElementById('arrival_icao').value.trim().toUpperCase(),
+        arrival_iata: document.getElementById('arrival_iata').value.trim().toUpperCase(),
+        duration_hours: parseFloat(document.getElementById('duration_hours').value),
+        fuel_burned: parseFloat(document.getElementById('fuel_burned').value),
+        flight_date: document.getElementById('flight_date').value
+      };
+
+      try {
+        const res = await fetch('/api/v1/flights', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const result = await res.json();
+
+        if (res.ok && result.success) {
+          msgEl.style.color = '#15803d';
+          msgEl.textContent = result.message;
+          document.getElementById('flight-form').reset();
+          document.getElementById('flight_date').value = new Date().toISOString().split('T')[0];
+          await Promise.all([loadFleet(), loadFlights(), populateAircraftDropdown()]);
+        } else {
+          msgEl.style.color = '#b91c1c';
+          msgEl.textContent = result.error
+            || (result.errors ? result.errors.map(err => err.msg).join(' | ') : 'Validation error');
+        }
+      } catch (err) {
+        msgEl.style.color = '#b91c1c';
+        msgEl.textContent = 'Could not reach the server.';
+      }
+    });
+
+    async function initApp() {
+      await Promise.all([loadFleet(), loadFlights(), populateAircraftDropdown()]);
+    }
+
+    initApp();
+  </script>
+</body>
+</html>
